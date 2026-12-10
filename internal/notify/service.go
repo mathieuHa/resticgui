@@ -262,7 +262,7 @@ func Ping(ctx context.Context, client *http.Client, pingURL, body string) error 
 	if err != nil {
 		return err
 	}
-	res.Body.Close()
+	_ = res.Body.Close()
 	if res.StatusCode >= 300 {
 		return fmt.Errorf("answered %s", res.Status)
 	}

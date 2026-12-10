@@ -97,7 +97,7 @@ func Start(ctx context.Context, cfg Config, router gin.IRouter) (*App, error) {
 	}
 	guard, err := newAuth(cfg, key, storeSessions{st})
 	if err != nil {
-		st.Close()
+		_ = st.Close()
 		return nil, err
 	}
 	if !guard.Enabled() {
@@ -120,7 +120,7 @@ func Start(ctx context.Context, cfg Config, router gin.IRouter) (*App, error) {
 	broker := jobs.NewBroker()
 	manager := jobs.New(st, box, runner, broker, jobs.Options{Workers: cfg.Workers, Hooks: hooks.Runner{Commands: cfg.HookCommands}})
 	if n, err := manager.Recover(ctx); err != nil {
-		st.Close()
+		_ = st.Close()
 		return nil, err
 	} else if n > 0 {
 		log.Warn().Int64("jobs", n).Msg("marked jobs left unfinished by the previous run as interrupted")
@@ -227,7 +227,7 @@ func initialPassword(file string) (password string, created bool, err error) {
 		return "", false, err
 	}
 	if _, err := f.WriteString(password + "\n"); err != nil {
-		f.Close()
+		_ = f.Close()
 		return "", false, err
 	}
 	return password, true, f.Close()
@@ -266,9 +266,9 @@ func openStore(ctx context.Context, cfg Config, box *secrets.Box) (*store.Store,
 
 	report, err := legacy.Import(ctx, cfg.LegacyDatabase, st, box)
 	if err != nil {
-		st.Close()
+		_ = st.Close()
 		for _, f := range []string{cfg.Database, cfg.Database + "-wal", cfg.Database + "-shm"} {
-			os.Remove(f)
+			_ = os.Remove(f)
 		}
 		return nil, fmt.Errorf("import %s: %w", cfg.LegacyDatabase, err)
 	}

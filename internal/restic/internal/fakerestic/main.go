@@ -41,7 +41,7 @@ type Invocation struct {
 
 func main() {
 	var sc Scenario
-	if raw, err := os.ReadFile(os.Getenv("FAKE_RESTIC_SCENARIO")); err == nil {
+	if raw, err := os.ReadFile(os.Getenv("FAKE_RESTIC_SCENARIO")); err == nil { // #nosec G703 G304 -- test double, the path is set by the tests
 		if err := json.Unmarshal(raw, &sc); err != nil {
 			fmt.Fprintln(os.Stderr, "fakerestic: bad scenario:", err)
 			os.Exit(99)

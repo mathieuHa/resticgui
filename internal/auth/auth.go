@@ -160,7 +160,7 @@ func secure(c *gin.Context) bool {
 }
 
 func (a *Auth) setCookie(c *gin.Context, value string, maxAge int) {
-	http.SetCookie(c.Writer, &http.Cookie{
+	http.SetCookie(c.Writer, &http.Cookie{ // #nosec G124 -- Secure whenever the request came over HTTPS; plain HTTP is allowed on localhost
 		Name: CookieName, Value: value, Path: "/", MaxAge: maxAge,
 		HttpOnly: true, Secure: secure(c), SameSite: http.SameSiteStrictMode,
 	})

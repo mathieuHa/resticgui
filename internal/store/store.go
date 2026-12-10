@@ -50,7 +50,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	conn.SetMaxOpenConns(1)
 
 	if err := migrate(ctx, conn); err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return nil, err
 	}
 	return &Store{Queries: db.New(conn), DB: conn}, nil
@@ -64,7 +64,7 @@ func ownerOnly(path string) error {
 	if err != nil {
 		return err
 	}
-	f.Close()
+	_ = f.Close()
 	for _, p := range []string{path, path + "-wal", path + "-shm"} {
 		info, err := os.Stat(p)
 		if errors.Is(err, os.ErrNotExist) {

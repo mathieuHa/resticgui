@@ -13,7 +13,7 @@ func Initlogs() {
 	debug := viper.GetBool("logs.debug")
 	level := viper.GetInt("logs.level")
 	// Default level for this example is info, unless debug flag is present
-	zerolog.SetGlobalLevel(zerolog.Level(level))
+	zerolog.SetGlobalLevel(zerolog.Level(level)) // #nosec G115 -- a level out of range only silences or widens the logs
 	if debug {
 		zerolog.SetGlobalLevel(zerolog.DebugLevel)
 		log.Logger = log.With().Caller().Logger()
