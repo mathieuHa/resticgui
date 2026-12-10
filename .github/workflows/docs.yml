@@ -106,6 +106,8 @@ jobs:
         run: |
           sudo mkdir -p /srv/quickstart/data
           echo "hello from the Linux quick start" | sudo tee /srv/quickstart/data/hello.txt
+          # the first password exists once ResticGUI answers
+          until curl -fs -o /dev/null http://127.0.0.1:3001/ui/; do sleep 1; done
           scripts/first-backup.sh http://127.0.0.1:3001 /srv/quickstart/data /srv/quickstart/repo "$(sudo cat /var/lib/resticgui/initial-password)"
           sudo test -f /var/lib/resticgui/resticgui.sqlite
           sudo test -f /var/lib/resticgui/resticgui.key
@@ -140,6 +142,8 @@ jobs:
         run: |
           mkdir -p "$HOME/photos"
           echo "hello from the Docker quick start" > "$HOME/photos/hello.txt"
+          # the first password exists once ResticGUI answers
+          until curl -fs -o /dev/null http://127.0.0.1:3001/ui/; do sleep 1; done
           scripts/first-backup.sh http://127.0.0.1:3001 "/backup$HOME/photos" /repositories/quickstart "$(docker exec resticgui cat /opt/db/initial-password)"
           sudo test -d /srv/restic/quickstart/snapshots
       - name: Logs
@@ -207,6 +211,8 @@ jobs:
       - name: First backup
         run: |
           kubectl -n resticgui exec deploy/resticgui -- sh -c 'mkdir -p /backup/data && echo "hello from the Kubernetes quick start" > /backup/data/hello.txt'
+          # the first password exists once ResticGUI answers
+          until curl -fs -o /dev/null http://127.0.0.1:3001/ui/; do sleep 1; done
           scripts/first-backup.sh http://127.0.0.1:3001 /backup/data /backup/repo "$(kubectl -n resticgui exec deploy/resticgui -- cat /opt/db/initial-password)"
       - name: Logs
         if: always()
