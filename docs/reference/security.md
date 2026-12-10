@@ -18,15 +18,25 @@ auth:
   password_hash: "$2a$10$..."
 ```
 
-Without `auth.password_hash`, ResticGUI logs a warning at start and the
-interface and API are open to whoever reaches the port. It still refuses
-requests sent by other web sites, and answers only to IP addresses,
-`localhost` and the names in `server.allowed_hosts`, so that a web page
-cannot reach it through a domain that resolves to your machine.
+Until you set `auth.password_hash`, the first start generates a password
+into `initial-password` next to `store.key_file`, readable only by
+ResticGUI's user, and the login form says where it is. A login is never
+off by accident: even on `127.0.0.1`, every program and user of the machine
+could otherwise reach it.
+
+`auth.disabled: true` turns the login off, for a machine where only you can
+reach the port. ResticGUI then still refuses requests sent by other web
+sites, and answers only to IP addresses, `localhost` and the names in
+`server.allowed_hosts`, so that a web page cannot reach it through a domain
+that resolves to your machine.
 
 A login lasts 7 days at most, and ends after 24 hours without use or when
 you log out, on every copy of the cookie. Changing the password ends every
-session. After 10 wrong passwords in 15 minutes, a client must wait.
+session, and the live progress stream of a page ends with its session.
+After 10 login attempts without success in 15 minutes, a client must wait.
+Behind a reverse proxy, set `server.trusted_proxies` to its address, so that
+clients are told apart by `X-Forwarded-For`; from anyone else that header is
+ignored.
 
 ## HTTPS
 
@@ -71,8 +81,9 @@ location / {
   when you do not restore in place.
 - Command [hooks](/features/hooks) are off unless `hooks.commands: true`.
 - `/metrics` is off by default; give it a `metrics.token`.
-- restic options that run a program (`sftp.command`, `rclone.program` and
-  the like) need `hooks.commands: true` too.
+- restic options that run a program (`sftp.command`, `rclone.program`,
+  rclone locations that set backend options, and the like) need
+  `hooks.commands: true` too.
 - The [Kubernetes manifests](/install/kubernetes) refuse connections from
   other pods and run with a read-only root and only the capabilities needed
   to read and restore files; the [systemd unit](/install/linux) is

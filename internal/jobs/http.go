@@ -50,6 +50,9 @@ type Handler struct {
 	// Heartbeat is how often /events sends a comment line so that proxies
 	// keep the connection open (default 15s).
 	Heartbeat time.Duration
+	// StillAuthorized, when set, is asked at every heartbeat whether the
+	// stream's session is still live; the stream ends when it is not.
+	StillAuthorized func(*gin.Context) bool
 }
 
 // Register adds the routes:
@@ -191,6 +194,9 @@ func (h *Handler) stream(c *gin.Context) {
 		case <-c.Request.Context().Done():
 			return
 		case <-ticker.C:
+			if h.StillAuthorized != nil && !h.StillAuthorized(c) {
+				return
+			}
 			fmt.Fprint(w, ": ping\n\n")
 			w.Flush()
 		case e, ok := <-events:

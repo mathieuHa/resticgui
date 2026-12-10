@@ -2,6 +2,7 @@
 DISTDIR=${CURDIR}/dist
 BUILDDIR=${CURDIR}/build
 WEBDIR=front
+# renovate: datasource=github-releases depName=restic/restic
 RESTICVERSION=0.19.1
 RESTICSRCURL=https://github.com/restic/restic/releases/download/v${RESTICVERSION}/restic_${RESTICVERSION}_linux_${GOARCH}.bz2
 TAG?=dev
@@ -32,10 +33,7 @@ ifeq ($(OS),Windows_NT)
 else
 	UNAME_S := $(shell uname -s)
 	RM=rm -rf
-	DLRESTIC=curl \
-			--request GET -sL \
-			--url ${RESTICSRCURL} \
-			--output ${BUILDDIR}/restic.bz2
+	DLRESTIC=scripts/install-restic.sh ${RESTICVERSION} ${GOARCH} ${BUILDDIR}/restic
 	MKDIR= mkdir -p
 	ifeq ($(CI), true)
 		BUILDGOARG= -ldflags '-w -s'
@@ -92,10 +90,8 @@ ifeq ("$(wildcard $(BUILDDIR))","")
 	$(MKDIR) "$(BUILDDIR)"
 endif
 
-buildrestic: createdir ## Download restic binary in build dir
+buildrestic: createdir ## Download restic binary in build dir, checking its signature
 	$(DLRESTIC)
-	bzip2 -d ${BUILDDIR}/restic.bz2
-	chmod +x "${BUILDDIR}/restic" 
 	cp "${BUILDDIR}/restic" ${DISTDIR}
 
 build: buildgo buildweb buildrestic ## Build go backend, Web and restic binary
@@ -118,7 +114,7 @@ smokedocker: builddocker ## Smoke-test the container image: UI, API and one back
 	scripts/smoke-image.sh $(IMAGE):$(TAG) "" $(TAG)
 
 rundocker: ## Run the container image locally on http://localhost:8000/ui
-	docker run --rm -d --name resticgui -p "8000:3030" $(IMAGE):$(TAG)
+	docker run --rm -d --name resticgui -p "127.0.0.1:8000:3030" $(IMAGE):$(TAG)
 
 run: ## Run resticgui binary listening on localhost:3001
 	cd ${DISTDIR}/ && ./resticgui-${GOARCH}${EXT}

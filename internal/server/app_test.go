@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -24,10 +25,11 @@ func TestStartAndClose(t *testing.T) {
 	dir := t.TempDir()
 	r := gin.New()
 	app, err := Start(context.Background(), Config{
-		Database:  filepath.Join(dir, "v2.db"),
-		KeyFile:   filepath.Join(dir, "resticgui.key"),
-		ResticBin: filepath.Join(dir, "no-restic-here"), // a missing restic does not stop the API
-		Schedule:  true,
+		Database:     filepath.Join(dir, "v2.db"),
+		KeyFile:      filepath.Join(dir, "resticgui.key"),
+		ResticBin:    filepath.Join(dir, "no-restic-here"), // a missing restic does not stop the API
+		Schedule:     true,
+		AuthDisabled: true,
 	}, r)
 	require.NoError(t, err)
 
@@ -79,6 +81,7 @@ func TestStartImportsTheLegacyDatabaseOnce(t *testing.T) {
 		Database:       filepath.Join(dir, "resticgui.sqlite"),
 		LegacyDatabase: legacyDB,
 		KeyFile:        filepath.Join(dir, "resticgui.key"),
+		AuthDisabled:   true,
 	}
 
 	r, app, err := startApp(t, cfg)
@@ -129,6 +132,65 @@ func TestStartWithAuth(t *testing.T) {
 	defer app.Close()
 	assert.Equal(t, http.StatusUnauthorized, get(r, BasePath+"/repositories").Code)
 	assert.Equal(t, http.StatusOK, get(r, BasePath+"/auth/session").Code)
+}
+
+func login(t *testing.T, r http.Handler, username, password string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1"+BasePath+"/auth/login", strings.NewReader(`{"username":"`+username+`","password":"`+password+`"}`))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(rec, req)
+	return rec
+}
+
+// Without a configured password, the API is never open by accident: the
+// first start generates one, readable only by who can read the key.
+func TestStartGeneratesAFirstPassword(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{Database: filepath.Join(dir, "resticgui.sqlite"), KeyFile: filepath.Join(dir, "resticgui.key"), Username: "admin"}
+	r, app, err := startApp(t, cfg)
+	require.NoError(t, err)
+	file := InitialPasswordFile(cfg.KeyFile)
+	info, err := os.Stat(file)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	content, err := os.ReadFile(file)
+	require.NoError(t, err)
+	password := strings.TrimSpace(string(content))
+	assert.GreaterOrEqual(t, len(password), 20)
+
+	assert.Equal(t, http.StatusUnauthorized, get(r, BasePath+"/repositories").Code)
+	assert.JSONEq(t, `{"auth_enabled":true,"authenticated":false,"initial_password_file":"`+file+`"}`, get(r, BasePath+"/auth/session").Body.String())
+	assert.Equal(t, http.StatusUnauthorized, login(t, r, "admin", "guess").Code)
+	rec := login(t, r, "admin", password)
+	require.Equal(t, http.StatusNoContent, rec.Code)
+	cookie := rec.Result().Cookies()[0]
+	require.NoError(t, app.Close())
+
+	// the same password after a restart, and the session lives on
+	r, app, err = startApp(t, cfg)
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1"+BasePath+"/repositories", nil)
+	req.AddCookie(cookie)
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusOK, rec.Code, "sessions survive a restart")
+	assert.Equal(t, http.StatusNoContent, login(t, r, "admin", password).Code)
+	require.NoError(t, app.Close())
+
+	require.NoError(t, os.Chmod(file, 0o644))
+	_, _, err = startApp(t, cfg)
+	assert.ErrorContains(t, err, "accessible by other users")
+}
+
+func TestStartWithAuthDisabled(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{Database: filepath.Join(dir, "resticgui.sqlite"), KeyFile: filepath.Join(dir, "resticgui.key"), AuthDisabled: true}
+	r, app, err := startApp(t, cfg)
+	require.NoError(t, err)
+	defer app.Close()
+	assert.Equal(t, http.StatusOK, get(r, BasePath+"/repositories").Code)
+	assert.NoFileExists(t, InitialPasswordFile(cfg.KeyFile))
 }
 
 func TestStartRejectsBadConfig(t *testing.T) {

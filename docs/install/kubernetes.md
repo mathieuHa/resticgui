@@ -37,8 +37,14 @@ and a ConfigMap from this configuration, mounted at `/opt/config.yaml`:
 kubectl -n resticgui port-forward service/resticgui 3001:80
 ```
 
-Open <http://127.0.0.1:3001/ui/> and continue with
-[your first backup](/guide/first-backup).
+Open <http://127.0.0.1:3001/ui/> and log in as `admin` with the password
+generated on the first start:
+
+```sh
+kubectl -n resticgui exec deploy/resticgui -- cat /opt/db/initial-password
+```
+
+Continue with [your first backup](/guide/first-backup).
 
 The manifests keep ResticGUI to itself: a NetworkPolicy refuses
 connections from other pods (port-forward still works), the container's
@@ -78,8 +84,8 @@ affinity, or use a ReadWriteMany volume.
 
 ## Ingress and a password
 
-Make a password hash, put it in `config.yaml`, and add `ingress.yaml` to
-the resources of `kustomization.yaml`:
+Make a password hash, put it in `config.yaml` in place of the generated
+password, and add `ingress.yaml` to the resources of `kustomization.yaml`:
 
 ```sh
 kubectl -n resticgui exec -it deploy/resticgui -- /opt/resticgui hash-password
@@ -88,8 +94,9 @@ kubectl -n resticgui exec -it deploy/resticgui -- /opt/resticgui hash-password
 <<< @/../deploy/kubernetes/ingress.yaml
 
 Its NetworkPolicy lets the ingress controller through; change the namespace
-if yours is not `ingress-nginx`. With a host name and no password,
-ResticGUI answers only if the name is in `server.allowed_hosts`.
+if yours is not `ingress-nginx`. Behind the ingress, set
+`server.trusted_proxies` to the controller's pod addresses (such as the
+cluster's pod CIDR) so that failed logins are counted per client.
 
 ## Updates
 

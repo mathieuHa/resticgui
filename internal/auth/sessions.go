@@ -123,20 +123,14 @@ func (l *limiter) recent(client string, now time.Time) []time.Time {
 	return kept
 }
 
-// wait returns how long client must wait before trying again, 0 if it may.
-func (l *limiter) wait(client string, now time.Time) time.Duration {
+// attempt records a login attempt of client, unless it must wait: then it
+// returns how long. A successful login resets the count.
+func (l *limiter) attempt(client string, now time.Time) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	recent := l.recent(client, now)
-	if len(recent) < maxFailures {
-		return 0
+	if recent := l.recent(client, now); len(recent) >= maxFailures {
+		return window - now.Sub(recent[0])
 	}
-	return window - now.Sub(recent[0])
-}
-
-func (l *limiter) fail(client string, now time.Time) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
 	if len(l.failures) >= maxClients {
 		for c := range l.failures {
 			l.recent(c, now)
@@ -145,7 +139,8 @@ func (l *limiter) fail(client string, now time.Time) {
 			l.failures = map[string][]time.Time{}
 		}
 	}
-	l.failures[client] = append(l.recent(client, now), now)
+	l.failures[client] = append(l.failures[client], now)
+	return 0
 }
 
 func (l *limiter) reset(client string) {

@@ -22,7 +22,8 @@ paths:
   roots: []
 
 auth:
-  # set password_hash (resticgui hash-password), or put the container behind a login
+  # set password_hash (resticgui hash-password); until then, log in with the
+  # generated password: docker exec resticgui cat /opt/db/initial-password
   username: admin
   password_hash: ""
 

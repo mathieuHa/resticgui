@@ -19,5 +19,6 @@ paths:
 
 auth:
   username: admin
-  # sudo resticgui hash-password, then paste the hash here
+  # sudo resticgui hash-password, then paste the hash here; until then, log
+  # in with the generated one: sudo cat /var/lib/resticgui/initial-password
   password_hash: ""

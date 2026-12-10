@@ -116,7 +116,11 @@ func (s *Server) Register(public gin.IRouter) {
 	r.GET("/repositories/:id/stats", s.stats)
 	r.GET("/fs", s.browse)
 
-	(&jobs.Handler{Manager: s.Jobs}).Register(r)
+	events := &jobs.Handler{Manager: s.Jobs}
+	if s.Auth != nil {
+		events.StillAuthorized = s.Auth.StillAuthenticated
+	}
+	events.Register(r)
 }
 
 // apiError is the body of every error response.

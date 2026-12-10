@@ -26,6 +26,8 @@ spec:
     metadata:
       labels: {app.kubernetes.io/name: resticgui}
     spec:
+      # it never calls the Kubernetes API: no token for a hook to find
+      automountServiceAccountToken: false
       securityContext:
         seccompProfile: {type: RuntimeDefault}
       containers:

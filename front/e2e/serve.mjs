@@ -18,7 +18,8 @@ writeFileSync(path.join(root, 'data/docs/hello.txt'), 'hello from resticgui\n');
 writeFileSync(path.join(root, 'data/notes.md'), '# notes\n');
 writeFileSync(path.join(root, 'data/big.bin'), Buffer.alloc(4 * 1024 * 1024, 7));
 
-let auth = '';
+// without a password, the tests run with the login off, as auth.disabled allows
+let auth = 'auth: {disabled: true}\n';
 if (password) {
   const hash = execFileSync(bin, ['hash-password'], { input: password + '\n' }).toString().trim();
   auth = `auth: {username: admin, password_hash: "${hash}"}\n`;

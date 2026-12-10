@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -175,4 +176,33 @@ func TestHTTPEventStreamOutlivesWriteTimeout(t *testing.T) {
 		lines = append(lines, sc.Text())
 	}
 	assert.Equal(t, []string{"retry: 3000", "", ": ping", ""}, lines, "the heartbeat arrives after the write timeout")
+}
+
+func TestHTTPEventStreamEndsWithItsSession(t *testing.T) {
+	e := newEnv(t, Options{})
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	var loggedOut atomic.Bool
+	(&Handler{Manager: e.manager, Heartbeat: 20 * time.Millisecond, StillAuthorized: func(*gin.Context) bool { return !loggedOut.Load() }}).Register(r)
+	srv := httptest.NewServer(r)
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/events")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() && sc.Text() != ": ping" {
+	}
+	loggedOut.Store(true)
+	done := make(chan struct{})
+	go func() {
+		for sc.Scan() {
+		}
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stream went on after its session ended")
+	}
 }

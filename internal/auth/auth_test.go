@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -164,11 +165,34 @@ func TestFailedLoginsAreLimited(t *testing.T) {
 	assert.Equal(t, http.StatusNoContent, from("192.0.2.1", right).Code, "after the window")
 }
 
+func TestParallelLoginsAreLimitedToo(t *testing.T) {
+	a := newAuth(t, "correct horse")
+	r := newRouter(t, a)
+	codes := make(chan int, 3*maxFailures)
+	var wg sync.WaitGroup
+	for range cap(codes) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			codes <- request(r, http.MethodPost, "/auth/login", `{"username":"admin","password":"guess"}`).Code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	checked := 0
+	for code := range codes {
+		if code == http.StatusUnauthorized {
+			checked++
+		}
+	}
+	assert.Equal(t, maxFailures, checked, "only maxFailures passwords are checked, however many arrive at once")
+}
+
 func TestLimiterMemoryIsBounded(t *testing.T) {
 	l := newLimiter()
 	now := time.Now()
 	for i := range maxClients + 10 {
-		l.fail(strconv.Itoa(i), now)
+		l.attempt(strconv.Itoa(i), now)
 	}
 	assert.LessOrEqual(t, len(l.failures), maxClients)
 }

@@ -2,7 +2,7 @@
 // ResticGUI's and Dependabot keeps it current.
 module github.com/mathieuHa/resticgui/tools/gosec
 
-go 1.27.2
+go 1.27.5
 
 tool github.com/securego/gosec/v2/cmd/gosec
 

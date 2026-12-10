@@ -18,9 +18,15 @@ docker run -d --name resticgui --restart unless-stopped \
   ghcr.io/mathieuha/resticgui:latest
 ```
 
-Open <http://127.0.0.1:3001/ui/> and continue with
-[your first backup](/guide/first-backup). In the container, the folders are
-`/backup/home` and `/repositories`.
+Open <http://127.0.0.1:3001/ui/> and log in as `admin` with the password
+generated on the first start:
+
+```sh
+docker exec resticgui cat /opt/db/initial-password
+```
+
+Continue with [your first backup](/guide/first-backup). In the container,
+the folders are `/backup/home` and `/repositories`.
 
 ## With Compose
 
@@ -76,7 +82,8 @@ docker run --rm -it ghcr.io/mathieuha/resticgui:latest /opt/resticgui hash-passw
 
 Put the hash in `auth.password_hash`, then add
 `-v ./config.yaml:/opt/config.yaml:ro` to `docker run`, or under `volumes:`
-in Compose.
+in Compose. The generated password in `/opt/db/initial-password` then stops
+working: delete it.
 
 ## Updates
 
@@ -95,6 +102,6 @@ Images are signed with cosign, keyless, by the release workflow:
 
 ```sh
 cosign verify ghcr.io/mathieuha/resticgui:latest \
-  --certificate-identity-regexp 'https://github.com/mathieuHa/resticgui/' \
+  --certificate-identity-regexp '^https://github.com/mathieuHa/resticgui/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```

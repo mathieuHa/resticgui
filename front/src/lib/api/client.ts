@@ -29,7 +29,7 @@ export type Diff = Schemas['Diff'];
 export type DiffChange = Diff['changes'][number];
 export type Settings = { hook_commands: boolean; metrics: boolean };
 export type Probe = { exists: boolean; snapshots: number; latest: Snapshot | null };
-export type Session = { auth_enabled: boolean; authenticated: boolean; username?: string };
+export type Session = { auth_enabled: boolean; authenticated: boolean; username?: string; initial_password_file?: string };
 export type RetentionPreview = {
   keep: (Snapshot & { matches?: string[] })[];
   remove: Snapshot[];

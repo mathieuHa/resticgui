@@ -16,15 +16,28 @@ Environment=GIN_MODE=release
 # schedules follow this time zone
 #Environment=TZ=Europe/Paris
 StateDirectory=resticgui
+StateDirectoryMode=0700
 CacheDirectory=resticgui
+CacheDirectoryMode=0700
 Environment=RESTIC_CACHE_DIR=/var/cache/resticgui
+# files it creates (database, key, first password) are its own only
+UMask=0077
 
 # Root reads every file it backs up and restores files with their owners;
 # these keep it to the rights that needs. Command hooks run under them too:
 # widen CapabilityBoundingSet if one needs more.
 CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER CAP_FSETID
 NoNewPrivileges=yes
+# the system is read-only but for these, which follow paths.roots in
+# config.yaml: restores and local repositories only go there
+ProtectSystem=strict
+ReadWritePaths=/home /etc /srv
 PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes

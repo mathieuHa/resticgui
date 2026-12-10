@@ -28,6 +28,10 @@ sudo install -m 755 "resticgui_${VERSION}_linux_$ARCH" /usr/local/bin/resticgui
 resticgui version
 ```
 
+Newer releases are also attested: with the GitHub CLI,
+`gh attestation verify "resticgui_${VERSION}_linux_$ARCH" --repo mathieuHa/resticgui`
+checks that the release workflow of this repository built the file.
+
 ## 2. Configure it
 
 ResticGUI reads `config.yaml` from the folder it starts in. Put it in
@@ -48,6 +52,11 @@ restic is not in `/usr/local/bin` (`command -v restic` tells):
 
 The [configuration reference](/reference/configuration) lists every setting.
 
+The service sees the system read-only, except the folders of
+`ReadWritePaths`, which match the roots above: change both together
+(`sudo systemctl edit resticgui` adds a `ReadWritePaths=` line), or restores
+and local repositories outside of them fail with "read-only file system".
+
 ## 3. Start it
 
 <<< @/../deploy/linux/resticgui.service{ini}
@@ -58,8 +67,14 @@ sudo systemctl enable --now resticgui
 systemctl status resticgui
 ```
 
-Open <http://127.0.0.1:3001/ui/>. On a server without a desktop, reach it
-through SSH from your computer:
+Open <http://127.0.0.1:3001/ui/> and log in as `admin` with the password
+generated on the first start, which only root can read:
+
+```sh
+sudo cat /var/lib/resticgui/initial-password
+```
+
+On a server without a desktop, reach it through SSH from your computer:
 
 ```sh
 ssh -L 3001:127.0.0.1:3001 you@server
@@ -81,9 +96,10 @@ The database and its encryption key are in `/var/lib/resticgui`. Back up
 and credentials cannot be read. The repositories themselves only need their
 own password.
 
-## Open it to your network
+## Your own password, and the network
 
-Set a password first, then listen on every address:
+Set your own password in place of the generated one, and listen on every
+address if others must reach it:
 
 ```sh
 sudo resticgui hash-password     # type the password, copy the hash
@@ -100,6 +116,7 @@ auth:
 
 ```sh
 sudo systemctl restart resticgui
+sudo rm /var/lib/resticgui/initial-password
 ```
 
 Prefer HTTPS through a reverse proxy, as [security](/reference/security)
