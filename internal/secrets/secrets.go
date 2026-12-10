@@ -58,7 +58,7 @@ func (b *Box) Seal(plaintext []byte) ([]byte, error) {
 	if _, err := rand.Read(out[1:]); err != nil {
 		return nil, err
 	}
-	return b.aead.Seal(out, out[1:], plaintext, additionalData), nil
+	return b.aead.Seal(out, out[1:], plaintext, additionalData), nil // #nosec G407 -- the nonce comes from crypto/rand above
 }
 
 // Open decrypts a value produced by Seal.
@@ -118,7 +118,7 @@ func createKeyFile(keyFile string) ([]byte, error) {
 		return nil, err
 	}
 	if _, err := f.WriteString(base64.StdEncoding.EncodeToString(key) + "\n"); err != nil {
-		f.Close()
+		_ = f.Close()
 		return nil, err
 	}
 	return key, f.Close()

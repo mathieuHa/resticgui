@@ -562,7 +562,7 @@ func (m *Manager) refreshStats(repositoryID int64) {
 		return
 	}
 	_ = m.store.UpsertRepositoryStats(ctx, db.UpsertRepositoryStatsParams{
-		RepositoryID: repositoryID, Snapshots: int64(stats.SnapshotsCount), TotalSize: int64(stats.TotalSize),
+		RepositoryID: repositoryID, Snapshots: int64(stats.SnapshotsCount), TotalSize: int64(stats.TotalSize), // #nosec G115 -- counts and sizes far below 2^63
 	})
 }
 

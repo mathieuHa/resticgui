@@ -73,9 +73,9 @@ func run(from, to, keyFile string, out io.Writer) error {
 		err = cerr
 	}
 	if err != nil {
-		os.Remove(to)
-		os.Remove(to + "-wal")
-		os.Remove(to + "-shm")
+		_ = os.Remove(to)
+		_ = os.Remove(to + "-wal")
+		_ = os.Remove(to + "-shm")
 		return err
 	}
 
