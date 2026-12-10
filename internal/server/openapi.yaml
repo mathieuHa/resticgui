@@ -69,6 +69,11 @@ paths:
                   auth_enabled: { type: boolean }
                   authenticated: { type: boolean }
                   username: { type: string }
+                  initial_password_file:
+                    type: string
+                    description: >-
+                      Where the generated first password is, on the server,
+                      while no password is configured; only before login.
 
   /version:
     get:

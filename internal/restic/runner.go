@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"regexp"
@@ -62,10 +63,11 @@ var commandOptions = map[string]bool{
 }
 
 // CommandOptions returns why a repository would make restic run a program
-// of its choosing: the options that name one, an rclone location carrying an
-// inline backend definition (rclone::sftp,ssh=...) and an rclone
-// configuration file of its choosing, whose settings can name a program
-// too. Empty means none.
+// of its choosing: the options that name one, an rclone location defining
+// its backend inline (rclone::sftp,ssh=...) or changing the options of a
+// configured remote (rclone:nas,ssh=...:path), an rclone configuration file
+// of its choosing, whose settings can name a program too, and an sftp host
+// or user that ssh would read as an option. Empty means none.
 func CommandOptions(location string, options, env map[string]string) []string {
 	var found []string
 	for k := range options {
@@ -74,13 +76,51 @@ func CommandOptions(location string, options, env map[string]string) []string {
 		}
 	}
 	sort.Strings(found)
-	if strings.HasPrefix(location, "rclone::") {
-		found = append(found, "an rclone location defining its backend inline")
+	if rcloneInline(location) {
+		found = append(found, "an rclone location setting backend options (rclone::backend or rclone:remote,option=value)")
 	}
 	if env["RCLONE_CONFIG"] != "" {
 		found = append(found, "RCLONE_CONFIG")
 	}
+	if sftpDashArgument(location) {
+		found = append(found, "an sftp host or user starting with -")
+	}
 	return found
+}
+
+// rcloneInline reports whether an rclone location names a backend on the
+// fly or gives a remote options, as rclone's connection strings do: the part
+// before the first colon is then empty or holds a comma or a quote.
+func rcloneInline(location string) bool {
+	rest, ok := strings.CutPrefix(location, "rclone:")
+	if !ok {
+		return false
+	}
+	remote, _, hasPath := strings.Cut(rest, ":")
+	return hasPath && (remote == "" || strings.ContainsAny(remote, ",'\""))
+}
+
+// sftpDashArgument reports whether an sftp location's host or user starts
+// with "-": restic passes them to ssh as arguments.
+func sftpDashArgument(location string) bool {
+	var user, host string
+	if rest, ok := strings.CutPrefix(location, "sftp://"); ok {
+		userhost, _, _ := strings.Cut(rest, "/")
+		if i := strings.LastIndex(userhost, "@"); i >= 0 {
+			user, userhost = userhost[:i], userhost[i+1:]
+		}
+		host = userhost
+		if h, _, err := net.SplitHostPort(userhost); err == nil {
+			host = h
+		}
+	} else if rest, ok := strings.CutPrefix(location, "sftp:"); ok {
+		userhost, _, _ := strings.Cut(rest, ":")
+		host = userhost
+		if i := strings.LastIndex(userhost, "@"); i >= 0 {
+			user, host = userhost[:i], userhost[i+1:]
+		}
+	}
+	return strings.HasPrefix(strings.TrimLeft(host, "["), "-") || strings.HasPrefix(user, "-")
 }
 
 // ErrCommandsOff is returned for a repository that would run a program

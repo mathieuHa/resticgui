@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -234,6 +235,18 @@ func TestHealthchecksPings(t *testing.T) {
 	assert.Equal(t, "Backup succeeded, snapshot f0feba17", reqs[1].Body)
 	assert.Equal(t, "/ping/abc-123/fail", reqs[2].Path)
 	assert.Equal(t, "Backup failed: locked", reqs[2].Body)
+}
+
+func TestHealthchecksPingsDoNotFollowRedirects(t *testing.T) {
+	var bounced atomic.Bool
+	inside := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { bounced.Store(true) }))
+	defer inside.Close()
+	redirect := httptest.NewServer(http.RedirectHandler(inside.URL, http.StatusTemporaryRedirect))
+	defer redirect.Close()
+
+	err := Ping(context.Background(), pingClient, redirect.URL+"/ping/abc", "the log")
+	assert.ErrorContains(t, err, "307")
+	assert.False(t, bounced.Load(), "the redirect was followed")
 }
 
 func TestMissedBackupsAreReportedOnce(t *testing.T) {

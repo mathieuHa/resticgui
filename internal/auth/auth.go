@@ -32,9 +32,12 @@ type Auth struct {
 	SessionTTL time.Duration
 	// IdleTimeout ends a session not used for that long (default 24 hours).
 	IdleTimeout time.Duration
-	sessions    Sessions
-	principal   string
-	limiter     *limiter
+	// InitialPasswordFile is where the generated first password is, shown
+	// on the login form; empty once a password is configured.
+	InitialPasswordFile string
+	sessions            Sessions
+	principal           string
+	limiter             *limiter
 	// checking bounds the bcrypt comparisons running at once
 	checking chan struct{}
 	now      func() time.Time
@@ -55,14 +58,36 @@ func New(username, passwordHash string, secret []byte, sessions Sessions) (*Auth
 			return nil, errors.New("auth: no session store")
 		}
 	}
-	mac := hmac.New(sha256.New, secret)
-	mac.Write([]byte("resticgui session\x00" + username + "\x00" + passwordHash))
 	return &Auth{
 		Username: username, PasswordHash: passwordHash,
 		SessionTTL: 7 * 24 * time.Hour, IdleTimeout: 24 * time.Hour,
-		sessions: sessions, principal: hex.EncodeToString(mac.Sum(nil)),
+		sessions: sessions, principal: principal(secret, username, passwordHash),
 		limiter: newLimiter(), checking: make(chan struct{}, 2), now: time.Now,
 	}, nil
+}
+
+// NewWithPassword is New for a password given in clear, such as the
+// generated first one. Its hash changes with every start, so sessions are
+// bound to the password itself.
+func NewWithPassword(username, password string, secret []byte, sessions Sessions) (*Auth, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	a, err := New(username, string(hash), secret, sessions)
+	if err != nil {
+		return nil, err
+	}
+	a.principal = principal(secret, username, "password\x00"+password)
+	return a, nil
+}
+
+// principal identifies the credentials sessions belong to, without
+// revealing them: an HMAC keyed with the secrets key.
+func principal(secret []byte, username, credential string) string {
+	mac := hmac.New(sha256.New, secret)
+	mac.Write([]byte("resticgui session\x00" + username + "\x00" + credential))
+	return hex.EncodeToString(mac.Sum(nil))
 }
 
 // Enabled reports whether a login is required.
@@ -107,8 +132,9 @@ func hashToken(token string) []byte {
 	return h[:]
 }
 
-// valid reports whether token is a live session, and records its use.
-func (a *Auth) valid(ctx context.Context, token string) bool {
+// valid reports whether token is a live session, and records its use when
+// touch is set.
+func (a *Auth) valid(ctx context.Context, token string, touch bool) bool {
 	if token == "" {
 		return false
 	}
@@ -123,7 +149,7 @@ func (a *Auth) valid(ctx context.Context, token string) bool {
 		return false
 	}
 	// a write per minute at most
-	if now.Sub(s.LastSeen) >= time.Minute {
+	if touch && now.Sub(s.LastSeen) >= time.Minute {
 		_ = a.sessions.Touch(ctx, hash, now)
 	}
 	return true
@@ -156,14 +182,15 @@ func (a *Auth) login(c *gin.Context) {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
+	// the attempt counts before the password is checked, so that parallel
+	// requests cannot all get past the limit
 	client := c.ClientIP()
-	if wait := a.limiter.wait(client, a.now()); wait > 0 {
+	if wait := a.limiter.attempt(client, a.now()); wait > 0 {
 		c.Header("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 		c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "too many failed logins, try again later"})
 		return
 	}
 	if err := c.ShouldBindJSON(&in); err != nil || !a.check(in.Username, in.Password) {
-		a.limiter.fail(client, a.now())
 		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "wrong username or password"})
 		return
 	}
@@ -194,11 +221,15 @@ func (a *Auth) logout(c *gin.Context) {
 }
 
 func (a *Auth) authenticated(c *gin.Context) bool {
+	return a.hasSession(c, true)
+}
+
+func (a *Auth) hasSession(c *gin.Context, touch bool) bool {
 	if !a.Enabled() {
 		return true
 	}
 	cookie, err := c.Cookie(CookieName)
-	return err == nil && a.valid(c, cookie)
+	return err == nil && a.valid(c, cookie, touch)
 }
 
 // session tells the frontend whether it must show the login form.
@@ -207,7 +238,17 @@ func (a *Auth) session(c *gin.Context) {
 	if a.Enabled() && out["authenticated"] == true {
 		out["username"] = a.Username
 	}
+	if a.Enabled() && out["authenticated"] == false && a.InitialPasswordFile != "" {
+		out["initial_password_file"] = a.InitialPasswordFile
+	}
 	c.JSON(http.StatusOK, out)
+}
+
+// StillAuthenticated reports whether the request's session is still live,
+// without counting as a use: a long request, such as the event stream,
+// calls it to end with its session (a logout, a password change, a timeout).
+func (a *Auth) StillAuthenticated(c *gin.Context) bool {
+	return a.hasSession(c, false)
 }
 
 // Require rejects requests without a valid session with 401.

@@ -201,4 +201,14 @@ func TestCommandOptions(t *testing.T) {
 	assert.Len(t, CommandOptions("rclone::sftp,host=h,ssh='sh -c x':/r", nil, nil), 1)
 	assert.Equal(t, []string{"RCLONE_CONFIG"}, CommandOptions("rclone:nas:backups", nil, map[string]string{"RCLONE_CONFIG": "/srv/data/restored.conf"}))
 	assert.Empty(t, CommandOptions("rclone:nas:backups", nil, nil), "a remote of the default rclone.conf")
+	assert.Empty(t, CommandOptions("rclone:/srv/restic,photos", nil, nil), "a local path")
+	for _, loc := range []string{
+		`rclone:nas,ssh='sh -c x':backups`, `rclone:nas,ssh="sh -c x":backups`, "rclone:webdav,bearer_token_command=x:r",
+		"sftp:-oProxyCommand=x:/r", "sftp:u@-F:/r", "sftp:-lu@h:/r", "sftp://-oProxyCommand=x/r", "sftp://u@-F:22//r", "sftp://-x@h//r",
+	} {
+		assert.Len(t, CommandOptions(loc, nil, nil), 1, loc)
+	}
+	for _, loc := range []string{"sftp:user@host:/srv/restic", "sftp:host-1:/r", "sftp://u-1@host-1:2222//r", "sftp://[::1]:22//r"} {
+		assert.Empty(t, CommandOptions(loc, nil, nil), loc)
+	}
 }

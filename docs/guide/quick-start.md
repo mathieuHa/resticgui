@@ -16,13 +16,14 @@ first backup.
 | [On Kubernetes](/install/kubernetes) | Backing up volumes of a cluster | A Deployment, a PersistentVolumeClaim and a Service |
 
 All three serve the interface at a URL such as `http://127.0.0.1:3001/ui/`.
-Then follow [your first backup](/guide/first-backup).
+Log in as `admin` with the password the first start generates, which each
+guide shows how to read, then follow [your first backup](/guide/first-backup).
 
-::: warning Before you open it to a network
-Without a password, anyone who reaches ResticGUI can read your backups and
-restore files on the machine. The guides start it on `127.0.0.1` only. Set a
-[password](/reference/security#a-login) before you listen on another
-address or put it behind a reverse proxy.
+::: warning Set your own password
+Whoever logs in can read your backups and restore files on the machine.
+Replace the generated password with your own
+([`auth.password_hash`](/reference/security#a-login)) before you listen on
+another address or put ResticGUI behind a reverse proxy.
 :::
 
 ## What you need

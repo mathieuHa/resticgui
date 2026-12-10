@@ -62,7 +62,7 @@ func (s *Service) init() {
 		s.Send = Shoutrrr
 	}
 	if s.HTTP == nil {
-		s.HTTP = &http.Client{Timeout: 10 * time.Second}
+		s.HTTP = pingClient
 	}
 	if s.Now == nil {
 		s.Now = time.Now
@@ -242,6 +242,13 @@ func (s *Service) ping(ctx context.Context, repo db.Repository, e jobs.Event) {
 	if err := Ping(ctx, s.HTTP, strings.TrimRight(string(raw), "/")+suffix, body); err != nil {
 		log.Warn().Err(Redact(err, string(raw))).Str("repository", repo.Name).Msg("healthchecks ping failed")
 	}
+}
+
+// pingClient sends Healthchecks pings without following redirects, so that
+// a ping, and the log it carries, cannot be bounced to another address.
+var pingClient = &http.Client{
+	Timeout:       10 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
 // Ping sends a Healthchecks ping, with body as the run's log.

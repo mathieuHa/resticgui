@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -106,6 +107,29 @@ func TestOpenIsIdempotent(t *testing.T) {
 	r, err := s.GetRepositoryByName(context.Background(), "kept")
 	require.NoError(t, err)
 	assert.Equal(t, "/srv/restic/kept", r.Location)
+}
+
+func TestDatabaseIsReadableByItsOwnerOnly(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "resticgui.db")
+	s, err := Open(context.Background(), path)
+	require.NoError(t, err)
+	require.NoError(t, s.CreateSession(context.Background(), db.CreateSessionParams{TokenHash: []byte("h"), Principal: "p"}))
+	for _, p := range []string{path, path + "-wal", path + "-shm"} {
+		info, err := os.Stat(p)
+		require.NoError(t, err)
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm(), p)
+	}
+	require.NoError(t, s.Close())
+
+	// a database made by an earlier version, readable by all
+	require.NoError(t, os.Chmod(path, 0o644))
+	s, err = Open(context.Background(), path)
+	require.NoError(t, err)
+	defer s.Close()
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
 func TestRepositoryConstraints(t *testing.T) {

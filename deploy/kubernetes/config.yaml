@@ -15,5 +15,6 @@ paths:
   roots: [/backup]
 auth:
   username: admin
-  # resticgui hash-password; required as soon as the Service is reachable by others
+  # resticgui hash-password; until set, log in with the generated password:
+  # kubectl -n resticgui exec deploy/resticgui -- cat /opt/db/initial-password
   password_hash: ""

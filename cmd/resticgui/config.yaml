@@ -8,6 +8,9 @@ server:
   # host names the server is reached by without a login, besides IP
   # addresses and localhost; others are refused against DNS rebinding
   allowed_hosts: []
+  # reverse proxies (addresses or CIDRs) whose X-Forwarded-For is believed,
+  # to count failed logins by client; others' is ignored
+  trusted_proxies: []
 
 store:
   # SQLite database, created on the first start
@@ -31,10 +34,12 @@ paths:
   roots: []
 
 auth:
-  # leave password_hash empty to run without a login (only on a trusted network)
-  # make a hash with: resticgui hash-password
+  # make a hash with: resticgui hash-password. Empty, the first start
+  # generates a password into "initial-password" next to store.key_file
   username: admin
   password_hash: ""
+  # true runs without a login: anyone who reaches the server controls it
+  disabled: false
 
 hooks:
   # allow command hooks, which run before and after backups with ResticGUI's

@@ -3,17 +3,17 @@
 #   docker buildx build --platform linux/amd64,linux/arm64,linux/arm/v7 .
 # The web UI and the Go binary are built on the build machine and
 # cross-compiled; only the last stage runs on the target platform.
-# The base images are written out, not build arguments, so that Dependabot
-# can update them.
+# The base images are written out, not build arguments, and pinned by
+# digest, so that Renovate can update them and a re-pushed tag changes nothing.
 
-FROM --platform=$BUILDPLATFORM docker.io/library/node:24-alpine AS web
+FROM --platform=$BUILDPLATFORM docker.io/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS web
 WORKDIR /front
 COPY front/package.json front/package-lock.json ./
 RUN npm ci
 COPY front/ ./
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27-alpine AS go
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS go
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -25,22 +25,17 @@ ARG VERSION=dev
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} CGO_ENABLED=0 \
     go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/resticgui ./cmd/resticgui
 
-# restic's release binary (armv7 is linux_arm), checked against its SHA256SUMS
-FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.24 AS restic
+# restic's release binary (armv7 is linux_arm), checked against its signed
+# SHA256SUMS
+FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS restic
+# renovate: datasource=github-releases depName=restic/restic
 ARG RESTIC_VERSION=0.19.1
 ARG TARGETARCH
-RUN apk add --no-cache curl bzip2
-WORKDIR /dl
-RUN set -eu; \
-    file="restic_${RESTIC_VERSION}_linux_${TARGETARCH}.bz2"; \
-    base="https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}"; \
-    curl -fsSLO "$base/$file"; \
-    curl -fsSLO "$base/SHA256SUMS"; \
-    grep " $file\$" SHA256SUMS | sha256sum -c -; \
-    bunzip2 -c "$file" > /restic; \
-    chmod 755 /restic
+RUN apk add --no-cache curl bzip2 gnupg
+COPY scripts/install-restic.sh scripts/restic-release-key.asc /dl/
+RUN /dl/install-restic.sh "$RESTIC_VERSION" "$TARGETARCH" /restic
 
-FROM docker.io/library/alpine:3.24
+FROM docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 ARG VERSION=dev
 # ca-certificates for the cloud backends, openssh-client for sftp, tzdata
 # so that schedules follow TZ

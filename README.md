@@ -44,7 +44,14 @@ docker run -d --name resticgui --restart unless-stopped \
   ghcr.io/mathieuha/resticgui:latest
 ```
 
-Open http://127.0.0.1:3001/ui/ and click **New repository**: choose where the
+Open http://127.0.0.1:3001/ui/ and log in as admin with the password
+generated on the first start, which this prints:
+
+```sh
+docker exec resticgui cat /opt/db/initial-password
+```
+
+Click **New repository**: choose where the
 backups go (for this example, a local folder under /repositories), pick the
 folders to back up under /backup/home, and keep the suggested schedule. Then
 **Back up now** runs the first backup.
@@ -56,10 +63,10 @@ linux/arm/v7. The documentation has the same quick start
 [on Kubernetes](https://docs.resticgui.com/install/kubernetes), each ending
 with [a first backup](https://docs.resticgui.com/guide/first-backup).
 
-Without a password, anyone who reaches ResticGUI can read your backups. The
-examples listen on 127.0.0.1 only; set a
-[login](https://docs.resticgui.com/reference/security) before you open it to a
-network.
+Whoever logs in can read your backups. The examples listen on 127.0.0.1
+only; set your own
+[password](https://docs.resticgui.com/reference/security) before you open it
+to a network.
 
 ## Screenshots
 

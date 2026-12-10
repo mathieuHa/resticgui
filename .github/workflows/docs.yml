@@ -23,11 +23,12 @@ jobs:
       run:
         working-directory: docs
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           # lastUpdated reads the history of each page
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -40,9 +41,9 @@ jobs:
         run: |
           python3 ../scripts/check_readme.py
           python3 -m unittest discover -s ../scripts -p check_readme_test.py
-      - uses: actions/configure-pages@v6
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
         if: github.event_name != 'pull_request'
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.event_name != 'pull_request'
         with:
           path: docs/.vitepress/dist
@@ -59,20 +60,23 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   # The quick starts run what the pages say, with the binary and the image
   # built from this commit instead of the latest release.
   linux:
     runs-on: ubuntu-latest
     env:
+      # renovate: datasource=github-releases depName=restic/restic
       RESTIC_VERSION: "0.19.1"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -84,7 +88,7 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=quickstart" -o resticgui ./cmd/resticgui
       - name: 1. Install restic and ResticGUI
         run: |
-          curl -fsSL "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2" | bunzip2 > restic
+          scripts/install-restic.sh "$RESTIC_VERSION" amd64 restic
           sudo install -m 755 restic /usr/local/bin/restic
           sudo install -m 755 resticgui /usr/local/bin/resticgui
           resticgui version
@@ -102,7 +106,9 @@ jobs:
         run: |
           sudo mkdir -p /srv/quickstart/data
           echo "hello from the Linux quick start" | sudo tee /srv/quickstart/data/hello.txt
-          scripts/first-backup.sh http://127.0.0.1:3001 /srv/quickstart/data /srv/quickstart/repo
+          # the first password exists once ResticGUI answers
+          until curl -fs -o /dev/null http://127.0.0.1:3001/ui/; do sleep 1; done
+          scripts/first-backup.sh http://127.0.0.1:3001 /srv/quickstart/data /srv/quickstart/repo "$(sudo cat /var/lib/resticgui/initial-password)"
           sudo test -f /var/lib/resticgui/resticgui.sqlite
           sudo test -f /var/lib/resticgui/resticgui.key
       - name: Logs
@@ -112,10 +118,12 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build the image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
@@ -134,7 +142,9 @@ jobs:
         run: |
           mkdir -p "$HOME/photos"
           echo "hello from the Docker quick start" > "$HOME/photos/hello.txt"
-          scripts/first-backup.sh http://127.0.0.1:3001 "/backup$HOME/photos" /repositories/quickstart
+          # the first password exists once ResticGUI answers
+          until curl -fs -o /dev/null http://127.0.0.1:3001/ui/; do sleep 1; done
+          scripts/first-backup.sh http://127.0.0.1:3001 "/backup$HOME/photos" /repositories/quickstart "$(docker exec resticgui cat /opt/db/initial-password)"
           sudo test -d /srv/restic/quickstart/snapshots
       - name: Logs
         if: always()
@@ -143,17 +153,19 @@ jobs:
   kubernetes:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build the image
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           load: true
           tags: resticgui:quickstart
           build-args: VERSION=quickstart
           cache-from: type=gha,scope=linux-amd64
-      - uses: helm/kind-action@v1.15.1
+      - uses: helm/kind-action@1544676c07bb3570fcb70166beaa07c4528fd4aa # v1.15.1
         with:
           cluster_name: quickstart
       - name: Load the image into the cluster
@@ -199,7 +211,9 @@ jobs:
       - name: First backup
         run: |
           kubectl -n resticgui exec deploy/resticgui -- sh -c 'mkdir -p /backup/data && echo "hello from the Kubernetes quick start" > /backup/data/hello.txt'
-          scripts/first-backup.sh http://127.0.0.1:3001 /backup/data /backup/repo
+          # the first password exists once ResticGUI answers
+          until curl -fs -o /dev/null http://127.0.0.1:3001/ui/; do sleep 1; done
+          scripts/first-backup.sh http://127.0.0.1:3001 /backup/data /backup/repo "$(kubectl -n resticgui exec deploy/resticgui -- cat /opt/db/initial-password)"
       - name: Logs
         if: always()
         run: |

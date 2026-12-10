@@ -1,0 +1,91 @@
+// Dependency updates, by the Renovate GitHub app. Minor and patch updates
+// come grouped, one pull request per group each Monday morning; a major
+// update comes on its own, as it may need code changes. Security fixes do
+// not wait for Monday. Actions are pinned by commit and images by digest:
+// Renovate moves the pin and the version comment together.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended', 'helpers:pinGitHubActionDigests', ':semanticCommitsDisabled'],
+  timezone: 'Europe/Paris',
+  schedule: ['before 6am on monday'],
+  commitMessagePrefix: 'deps:',
+  // vulnerabilities from GitHub's advisories and OSV, at any time
+  vulnerabilityAlerts: { labels: ['security'], schedule: ['at any time'] },
+  osvVulnerabilityAlerts: true,
+  postUpdateOptions: ['gomodTidy'],
+  // our own image, in the deployment examples
+  ignoreDeps: ['ghcr.io/mathieuha/resticgui'],
+  customManagers: [
+    {
+      // restic, wherever its version is written: the Dockerfile, the
+      // Makefile and the workflows, after a "# renovate:" comment
+      customType: 'regex',
+      managerFilePatterns: ['/(^|/)Dockerfile$/', '/(^|/)Makefile$/', '/^\\.github/workflows/.+\\.ya?ml$/'],
+      matchStrings: [
+        '#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n[^\\n]*?[=:]\\s*"?(?<currentValue>\\d+\\.\\d+\\.\\d+)"?',
+      ],
+      extractVersionTemplate: '^v(?<version>.*)$',
+    },
+    {
+      // images started by a workflow step rather than as its container
+      customType: 'regex',
+      managerFilePatterns: ['/^\\.github/workflows/.+\\.ya?ml$/'],
+      matchStrings: ['\\s(?<depName>dxflrs/garage):(?<currentValue>v[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]{64})'],
+      datasourceTemplate: 'docker',
+    },
+  ],
+  // later rules win: the general ones come first
+  packageRules: [
+    {
+      groupName: 'go',
+      matchManagers: ['gomod'],
+      matchFileNames: ['go.mod'],
+      matchUpdateTypes: ['minor', 'patch', 'digest'],
+    },
+    {
+      groupName: 'images',
+      matchDatasources: ['docker'],
+      matchUpdateTypes: ['minor', 'patch', 'digest'],
+    },
+    {
+      // the go directive of every module and the golang image move together
+      groupName: 'go toolchain',
+      matchDatasources: ['golang-version'],
+      rangeStrategy: 'bump',
+    },
+    {
+      groupName: 'go toolchain',
+      matchDatasources: ['docker'],
+      matchPackageNames: ['docker.io/library/golang', 'golang'],
+    },
+    {
+      // govulncheck and gosec, which CI runs from these modules; their own
+      // dependencies are indirect and stay as the tools pin them
+      groupName: 'security tools',
+      matchManagers: ['gomod'],
+      matchFileNames: ['tools/**'],
+      matchDatasources: ['go'],
+      commitMessagePrefix: 'ci:',
+    },
+    {
+      groupName: 'npm',
+      matchManagers: ['npm'],
+      matchUpdateTypes: ['minor', 'patch'],
+    },
+    {
+      // Playwright's screenshots are made in its image of the same version:
+      // an update may need make e2edocker ARGS=--update-snapshots
+      matchPackageNames: ['@playwright/test'],
+      groupName: 'playwright',
+    },
+    {
+      groupName: 'actions',
+      matchManagers: ['github-actions'],
+      commitMessagePrefix: 'ci:',
+    },
+    {
+      groupName: 'restic',
+      matchPackageNames: ['restic/restic'],
+    },
+  ],
+}

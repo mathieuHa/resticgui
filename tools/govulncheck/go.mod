@@ -2,7 +2,7 @@
 // ResticGUI's and Dependabot keeps it current.
 module github.com/mathieuHa/resticgui/tools/govulncheck
 
-go 1.27.2
+go 1.27.5
 
 tool golang.org/x/vuln/cmd/govulncheck
 

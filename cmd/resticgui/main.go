@@ -54,18 +54,14 @@ func main() {
 	viper.SetDefault("restic.bin", "restic")
 	viper.SetDefault("jobs.workers", 2)
 	viper.SetDefault("jobs.schedule", true)
+	viper.SetDefault("auth.disabled", false)
 	viper.SetDefault("hooks.commands", false)
 	viper.SetDefault("metrics.enabled", false)
 
-	router := gin.New()
-	router.Use(server.Logger(), server.Recovery(), server.SecurityHeaders())
-	ui := gin.WrapH(webui.Handler(webui.UI, "/ui"))
-	router.GET("/ui", ui)
-	router.GET("/ui/*path", ui)
-	router.HEAD("/ui/*path", ui)
-	router.NoRoute(func(c *gin.Context) {
-		c.Redirect(http.StatusMovedPermanently, "/ui")
-	})
+	router, err := newRouter(viper.GetStringSlice("server.trusted_proxies"))
+	if err != nil {
+		log.Fatal().Err(err).Msg("server.trusted_proxies")
+	}
 
 	addr := net.JoinHostPort(viper.GetString("server.ip"), strconv.Itoa(viper.GetInt("server.port")))
 	app, err := server.Start(context.Background(), server.Config{
@@ -78,6 +74,7 @@ func main() {
 		Roots:          viper.GetStringSlice("paths.roots"),
 		Username:       viper.GetString("auth.username"),
 		PasswordHash:   viper.GetString("auth.password_hash"),
+		AuthDisabled:   viper.GetBool("auth.disabled"),
 		Version:        version,
 		HookCommands:   viper.GetBool("hooks.commands"),
 		Metrics:        viper.GetBool("metrics.enabled"),
@@ -117,6 +114,25 @@ func main() {
 	if err := app.Close(); err != nil {
 		log.Error().Err(err).Msg("closing the store")
 	}
+}
+
+// newRouter returns the router with the web interface. The client address,
+// which login attempts are counted by, is read from X-Forwarded-For only
+// when the request comes from one of trustedProxies (addresses or CIDRs).
+func newRouter(trustedProxies []string) (*gin.Engine, error) {
+	router := gin.New()
+	if err := router.SetTrustedProxies(trustedProxies); err != nil {
+		return nil, err
+	}
+	router.Use(server.Logger(), server.Recovery(), server.SecurityHeaders())
+	ui := gin.WrapH(webui.Handler(webui.UI, "/ui"))
+	router.GET("/ui", ui)
+	router.GET("/ui/*path", ui)
+	router.HEAD("/ui/*path", ui)
+	router.NoRoute(func(c *gin.Context) {
+		c.Redirect(http.StatusMovedPermanently, "/ui")
+	})
+	return router, nil
 }
 
 // hashPassword reads a password on stdin and prints its bcrypt hash, the

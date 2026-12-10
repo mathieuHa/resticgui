@@ -2,11 +2,15 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -41,9 +45,12 @@ type Config struct {
 	Schedule bool
 	// Roots bound the paths the API accepts; empty allows any.
 	Roots []string
-	// Username and PasswordHash (bcrypt) protect the API; no hash leaves it open.
+	// Username and PasswordHash (bcrypt) protect the API. Without a hash, a
+	// first password is generated into InitialPasswordFile(KeyFile), unless
+	// AuthDisabled leaves the API open.
 	Username     string
 	PasswordHash string
+	AuthDisabled bool
 	// Version is reported by GET /version.
 	Version string
 	// HookCommands allows command hooks, which run with ResticGUI's rights.
@@ -88,7 +95,7 @@ func Start(ctx context.Context, cfg Config, router gin.IRouter) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	guard, err := auth.New(cfg.Username, cfg.PasswordHash, key, storeSessions{st})
+	guard, err := newAuth(cfg, key, storeSessions{st})
 	if err != nil {
 		st.Close()
 		return nil, err
@@ -147,6 +154,83 @@ func Start(ctx context.Context, cfg Config, router gin.IRouter) (*App, error) {
 		Notify: alerts, HookCommands: cfg.HookCommands, Metrics: cfg.Metrics,
 	}).Register(router.Group(BasePath, Guard(cfg.AllowedHosts, !guard.Enabled())))
 	return app, nil
+}
+
+// InitialPasswordFile is where the first password is generated, next to
+// the secrets key: only who can read the key can read it.
+func InitialPasswordFile(keyFile string) string {
+	return filepath.Join(filepath.Dir(keyFile), "initial-password")
+}
+
+// newAuth protects the API with the configured password, else with a
+// generated one, unless the login is turned off.
+func newAuth(cfg Config, key []byte, sessions auth.Sessions) (*auth.Auth, error) {
+	file := InitialPasswordFile(cfg.KeyFile)
+	switch {
+	case cfg.PasswordHash != "":
+		if _, err := os.Stat(file); err == nil {
+			log.Info().Str("file", file).Msg("auth.password_hash is set, so the generated first password no longer works: delete its file")
+		}
+		return auth.New(cfg.Username, cfg.PasswordHash, key, sessions)
+	case cfg.AuthDisabled:
+		return auth.New(cfg.Username, "", key, sessions)
+	}
+	username := cfg.Username
+	if username == "" {
+		username = "admin"
+	}
+	password, created, err := initialPassword(file)
+	if err != nil {
+		return nil, fmt.Errorf("first password (set auth.password_hash, or auth.disabled: true): %w", err)
+	}
+	msg := "no auth.password_hash configured: log in with the generated password in this file, then set your own with resticgui hash-password"
+	if created {
+		msg = "no auth.password_hash configured: generated a first password into this file; log in with it, then set your own with resticgui hash-password"
+	}
+	log.Warn().Str("username", username).Str("file", file).Msg(msg)
+	a, err := auth.NewWithPassword(username, password, key, sessions)
+	if err != nil {
+		return nil, err
+	}
+	a.InitialPasswordFile = file
+	return a, nil
+}
+
+// initialPassword reads the first password from file, or generates it there
+// readable by the owner only.
+func initialPassword(file string) (password string, created bool, err error) {
+	info, err := os.Stat(file)
+	if err == nil {
+		if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
+			return "", false, fmt.Errorf("%s is accessible by other users, run: chmod 600 %s", file, file)
+		}
+		b, err := os.ReadFile(file) // #nosec G304 -- next to the key file named in the configuration
+		if err != nil {
+			return "", false, err
+		}
+		password = strings.TrimSpace(string(b))
+		if len(password) < 8 {
+			return "", false, fmt.Errorf("%s holds no password of 8 characters or more", file)
+		}
+		return password, false, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return "", false, err
+	}
+	b := make([]byte, 18)
+	if _, err := rand.Read(b); err != nil {
+		return "", false, err
+	}
+	password = base64.RawURLEncoding.EncodeToString(b)
+	f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- next to the key file named in the configuration
+	if err != nil {
+		return "", false, err
+	}
+	if _, err := f.WriteString(password + "\n"); err != nil {
+		f.Close()
+		return "", false, err
+	}
+	return password, true, f.Close()
 }
 
 // loopback reports whether addr (host:port) listens on this machine only.

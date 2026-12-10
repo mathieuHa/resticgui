@@ -79,6 +79,37 @@ user; there are no roles.
 - The interface never renders data as HTML: file names, logs and errors are
   text.
 
+## Second review
+
+A review of the whole application again after backup plans and the
+maintenance tools, the fixes of the first review included. Every finding
+below is fixed, with a test that fails without the fix where code changed.
+
+The threat model gains one attacker: **another user or program of the
+machine**, which can reach `127.0.0.1` but must not use ResticGUI, often
+running as root, to read or write files it could not otherwise.
+
+| Id | Severity | Finding | Fix |
+| --- | --- | --- | --- |
+| RG-21 | High | RG-01 could be bypassed: an rclone location can change the options of a remote of rclone's configuration (`rclone:nas,ssh='sh -c …':path`), so a logged-in user ran any program with ResticGUI's rights, command hooks off, where an sftp remote existed. | rclone locations that name a backend inline or set options (an empty name, a comma or a quote before the first colon) need `hooks.commands: true`, in the API and in the restic runner. |
+| RG-22 | Medium | The login limit could be bypassed: the client's address was read from `X-Forwarded-For` whoever sent it, and parallel attempts were all checked before the first failure counted. | `X-Forwarded-For` is only read from `server.trusted_proxies`; an attempt counts before its password is checked. |
+| RG-23 | Medium | Without `auth.password_hash`, the API was open to every user and program of the machine; the systemd unit runs as root, so a local user could read `/etc/shadow` through a backup, or write under `/etc` by restoring. | A login is always on: the first start generates a password into a file only ResticGUI's user can read. `auth.disabled: true` turns it off explicitly. |
+| RG-24 | Medium | The images and Kubernetes manifests listened on every address without a password: other containers, and other pods where NetworkPolicy is not enforced, controlled ResticGUI. | As RG-23. `make rundocker` publishes on `127.0.0.1` only. |
+| RG-25 | Medium | The actions of the job that publishes and signs the image were pinned by tag; a moved tag could push a signed, backdoored image. | Every action is pinned by commit, and container images used by the workflows and the Dockerfile by digest; Renovate keeps them current. |
+| RG-26 | Low | An sftp location whose host or user starts with `-` reached `ssh` as an option (`sftp:-oProxyCommand=…:/r`). The fixed arguments after it kept it from running a program, but only just. | Such locations need `hooks.commands: true`, like `sftp.command`. |
+| RG-27 | Low | Go 1.27.2 had a crash of the HTTP server (GO-2026-6859) and trusted compromised intermediate certificates (GO-2026-6809); gorilla/websocket, used by notifications over MQTT and Rocket.Chat, made weak masking keys (GO-2026-6278). | Go 1.27.5 and the fixed gorilla/websocket. |
+| RG-28 | Low | The SQLite database, with sessions and encrypted secrets, was readable by every user of the machine; the systemd unit could write anywhere on the system. | The database and its journal are made `0600`. The unit sees the system read-only but `ReadWritePaths`, with `PrivateDevices`, a system call filter, `ProtectProc` and `UMask=0077`. |
+| RG-29 | Low | The CI workflow ran with the repository's default token permissions; checkouts kept the token in `.git`; restic was downloaded without any check in CI and by the Makefile, and against a checksum from the same release by the Dockerfile. | Read-only permissions by default, `persist-credentials: false`, and `scripts/install-restic.sh`, which checks `SHA256SUMS` against restic's release key, kept in the repository. |
+| RG-30 | Low | The web interface's build tools had advisories, SvelteKit's among them; they do not reach the static interface, but failed `npm audit`. | Updated. |
+| RG-31 | Info | The live progress stream went on after a logout; Healthchecks pings followed redirects, carrying the job's log; the Kubernetes pod mounted a service account token it never uses; a workflow step put an expression straight into a shell script. | The stream ends with its session; pings do not follow redirects; `automountServiceAccountToken: false`; the expression goes through the environment. |
+| RG-32 | Info | Release binaries carried checksums but no signature or provenance of their own, unlike the images. | The release attests the build provenance of each binary: `gh attestation verify FILE --repo mathieuHa/resticgui`. |
+
+### Accepted
+
+| Id | Severity | Finding | Why it stays |
+| --- | --- | --- | --- |
+| RG-33 | Info | A pushed `v*` tag starts a release. | Only collaborators with write access can push tags. A tag ruleset stops anyone but admins from moving or deleting a `v*` tag; creating one stays open, as the release workflow tags with `GITHUB_TOKEN`, which a ruleset of a personal repository cannot exempt. |
+
 ## Tools
 
 Every pull request runs:

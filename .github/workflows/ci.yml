@@ -5,19 +5,24 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   go:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Vet
         run: go vet ./...
       - name: Format
         run: test -z "$(gofmt -l cmd internal)" || (gofmt -l cmd internal && exit 1)
-      - uses: sqlc-dev/setup-sqlc@v5
+      - uses: sqlc-dev/setup-sqlc@bac53b7fb28c039a6c7f5736fd1e89744021bdd6 # v5.0.0
         with:
           sqlc-version: "1.31.1"
       - name: Generated queries are up to date
@@ -28,8 +33,11 @@ jobs:
         run: go tool cover -func=coverage.out | tail -1
       - name: Release scripts
         run: python3 scripts/semver_test.py
-      - name: Dependabot configuration
-        run: pipx run check-jsonschema==0.38.2 --builtin-schema vendor.dependabot .github/dependabot.yml
+      - name: Renovate configuration
+        run: |
+          python3 -m venv "$RUNNER_TEMP/schema"
+          "$RUNNER_TEMP/schema/bin/pip" install -q check-jsonschema==0.38.2 json5==0.17.3
+          "$RUNNER_TEMP/schema/bin/check-jsonschema" --builtin-schema vendor.renovate .github/renovate.json5
 
   front:
     runs-on: ubuntu-latest
@@ -37,8 +45,10 @@ jobs:
       run:
         working-directory: front
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -54,14 +64,17 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     env:
+      # renovate: datasource=github-releases depName=restic/restic
       RESTIC_VERSION: "0.19.1"
       RESTIC_BIN: ${{ github.workspace }}/bin/restic
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
@@ -69,8 +82,7 @@ jobs:
       - name: Install restic
         run: |
           mkdir -p bin
-          curl -fsSL "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2" | bunzip2 > bin/restic
-          chmod +x bin/restic
+          scripts/install-restic.sh "$RESTIC_VERSION" amd64 bin/restic
       - name: Install the web dependencies
         working-directory: front
         run: npm ci
@@ -78,7 +90,7 @@ jobs:
       # committed ones; make e2edocker ARGS=--update-snapshots refreshes them
       - name: End-to-end tests
         run: make e2edocker RESTIC_BIN="$RESTIC_BIN"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: playwright-report
@@ -90,6 +102,7 @@ jobs:
   integration:
     runs-on: ubuntu-latest
     env:
+      # renovate: datasource=github-releases depName=restic/restic
       RESTIC_VERSION: "0.19.1"
       RESTIC_BIN: ${{ github.workspace }}/bin/restic
       RESTIC_TEST_S3_LOCATION: s3:http://127.0.0.1:3900/restic
@@ -97,15 +110,16 @@ jobs:
       # the key of the throwaway Garage server below, not a credential
       AWS_SECRET_ACCESS_KEY: "0000000000000000000000000000000000000000000000000000000000000002" # nosemgrep: generic.secrets.security.detected-aws-secret-access-key.detected-aws-secret-access-key
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
       - name: Install restic
         run: |
           mkdir -p bin
-          curl -fsSL "https://github.com/restic/restic/releases/download/v${RESTIC_VERSION}/restic_${RESTIC_VERSION}_linux_amd64.bz2" | bunzip2 > bin/restic
-          chmod +x bin/restic
+          scripts/install-restic.sh "$RESTIC_VERSION" amd64 bin/restic
           bin/restic version
       - name: Start Garage
         run: |
@@ -114,7 +128,7 @@ jobs:
             -e GARAGE_DEFAULT_ACCESS_KEY="$AWS_ACCESS_KEY_ID" \
             -e GARAGE_DEFAULT_SECRET_KEY="$AWS_SECRET_ACCESS_KEY" \
             -e GARAGE_DEFAULT_BUCKET=restic \
-            dxflrs/garage:v2.4.1 /garage server --single-node --default-bucket
+            dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020 /garage server --single-node --default-bucket
           for i in $(seq 1 60); do
             curl -s -o /dev/null http://127.0.0.1:3900/ && docker logs garage 2>&1 | grep -q 'Creating default bucket' && exit 0
             sleep 1

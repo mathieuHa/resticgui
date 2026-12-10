@@ -37,6 +37,14 @@ until curl -fs -o /dev/null "$base/ui/"; do
 done
 echo "UI is up at $base/ui/"
 
+jar="$work/cookies"
+curl() { command curl -b "$jar" -c "$jar" "$@"; }
+# no password configured: the API is closed, behind a generated first one
+code=$(curl -s -o /dev/null -w '%{http_code}' "$api/repositories")
+[ "$code" = 401 ] || { echo "without a login the API answered $code, not 401"; exit 1; }
+password=$(docker exec "$name" cat /opt/db/initial-password)
+login=$(jq -n --arg p "$password" '{username: "admin", password: $p}')
+curl -fsS -X POST -H 'Content-Type: application/json' -d "$login" "$api/auth/login"
 curl -fsS "$api/auth/session" | jq -e '.authenticated == true' >/dev/null
 got=$(curl -fsS "$api/version" | jq -r .version)
 echo "version: $got"

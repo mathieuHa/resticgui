@@ -28,6 +28,24 @@ resticgui migrate-legacy -from resticgui.db -to /var/lib/resticgui/resticgui.sql
 - Snapshots made by 0.1 are listed when you turn on **Also snapshots made
   outside ResticGUI**.
 
+## A login is always on
+
+An install without `auth.password_hash` used to run without a login. It now
+generates a password on its first start into `initial-password`, next to
+`store.key_file` (`/opt/db/initial-password` in the images,
+`/var/lib/resticgui/initial-password` with the systemd unit), readable by
+its owner only. Log in as `admin` with it, then set your own with
+`resticgui hash-password`.
+
+To run without a login as before, on a machine where only you can reach
+it, set `auth.disabled: true`. Scripts calling the API must log in first:
+`POST /api/v2/auth/login`, then send the session cookie.
+
+The database file is made readable by its owner only on the next start.
+The systemd unit now sees the system read-only except `ReadWritePaths`;
+update yours from `deploy/linux/resticgui.service` and keep that line in
+step with `paths.roots`.
+
 ## Backup plans
 
 An install upgraded to backup plans turns each repository's folders,

@@ -151,6 +151,8 @@ export interface paths {
                             auth_enabled: boolean;
                             authenticated: boolean;
                             username?: string;
+                            /** @description Where the generated first password is, on the server, while no password is configured; only before login. */
+                            initial_password_file?: string;
                         };
                     };
                 };
