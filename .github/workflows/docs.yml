@@ -43,7 +43,7 @@ jobs:
           python3 -m unittest discover -s ../scripts -p check_readme_test.py
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
         if: github.event_name != 'pull_request'
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.event_name != 'pull_request'
         with:
           path: docs/.vitepress/dist
@@ -165,7 +165,7 @@ jobs:
           tags: resticgui:quickstart
           build-args: VERSION=quickstart
           cache-from: type=gha,scope=linux-amd64
-      - uses: helm/kind-action@1544676c07bb3570fcb70166beaa07c4528fd4aa # v1.15.1
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         with:
           cluster_name: quickstart
       - name: Load the image into the cluster
