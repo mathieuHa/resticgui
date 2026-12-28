@@ -65,7 +65,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # renovate: datasource=github-releases depName=restic/restic
-      RESTIC_VERSION: "0.19.1"
+      RESTIC_VERSION: "0.20.0"
       RESTIC_BIN: ${{ github.workspace }}/bin/restic
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # renovate: datasource=github-releases depName=restic/restic
-      RESTIC_VERSION: "0.19.1"
+      RESTIC_VERSION: "0.20.0"
       RESTIC_BIN: ${{ github.workspace }}/bin/restic
       RESTIC_TEST_S3_LOCATION: s3:http://127.0.0.1:3900/restic
       AWS_ACCESS_KEY_ID: GK000000000000000000000001
