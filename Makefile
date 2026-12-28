@@ -3,7 +3,7 @@ DISTDIR=${CURDIR}/dist
 BUILDDIR=${CURDIR}/build
 WEBDIR=front
 # renovate: datasource=github-releases depName=restic/restic
-RESTICVERSION=0.19.1
+RESTICVERSION=0.20.0
 RESTICSRCURL=https://github.com/restic/restic/releases/download/v${RESTICVERSION}/restic_${RESTICVERSION}_linux_${GOARCH}.bz2
 TAG?=dev
 IMAGE?=resticgui

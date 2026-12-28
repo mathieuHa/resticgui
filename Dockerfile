@@ -29,7 +29,7 @@ RUN GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} CGO_ENABLED=0 \
 # SHA256SUMS
 FROM --platform=$BUILDPLATFORM docker.io/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS restic
 # renovate: datasource=github-releases depName=restic/restic
-ARG RESTIC_VERSION=0.19.1
+ARG RESTIC_VERSION=0.20.0
 ARG TARGETARCH
 RUN apk add --no-cache curl bzip2 gnupg
 COPY scripts/install-restic.sh scripts/restic-release-key.asc /dl/
